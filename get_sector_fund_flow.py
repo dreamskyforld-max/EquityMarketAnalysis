@@ -33,6 +33,10 @@ TABLE = "regime.sector_fund_flow"
 CONFLICT = ["trade_date", "sector_name"]
 SOURCE = "akshare:stock_fund_flow_industry"
 SYMBOL = "即时"
+# 回补标记（backfill_task_runner 动态探测）：源只提供当前快照（无历史序列），
+# --date 只是给当前快照贴日期标签 → 禁止逐日回补。
+REPLAYABLE = False
+REPLAY_NOTE = "行业资金流源只提供当前快照（无历史序列），--date 仅贴日期标签"
 
 
 def _recent_cn_trading_date() -> datetime.date:

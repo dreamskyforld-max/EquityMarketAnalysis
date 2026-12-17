@@ -82,6 +82,19 @@ _FRED_RATE_TICKERS = {"US.EFFR"}
 # 富途单次 K 线返回上限（超过即静默截断，必须分页，见 fetch_futu_kline_paged）
 _FUTU_PAGE = 1000
 
+# 指定区间回补（--start/--end）：仅写入该闭区间内的记录；None 表示不裁剪（旧行为）。
+_RANGE_START = None
+_RANGE_END = None
+
+
+def _norm_date(v):
+    """记录里的 trade_date 可能是 date / datetime / 'YYYY-MM-DD' 字符串，统一成 date。"""
+    if isinstance(v, datetime.datetime):
+        return v.date()
+    if isinstance(v, datetime.date):
+        return v
+    return datetime.date.fromisoformat(str(v)[:10])
+
 
 def build_records(kl_data, bench_code, bench_name):
     """从 K 线 DataFrame 构建记录列表（含 OHLC；源缺 open/high/low 列时置 None）"""
@@ -112,6 +125,13 @@ def build_records(kl_data, bench_code, bench_name):
 
 def write_records(records):
     """单连接批量 upsert（优化：替代逐条开连接，改用 bulk_upsert）"""
+    if records and (_RANGE_START is not None or _RANGE_END is not None):
+        # 指定 --start/--end 时只落区间内记录（数据源按 days 拉取后统一裁剪）
+        records = [
+            r for r in records
+            if (_RANGE_START is None or _norm_date(r["trade_date"]) >= _RANGE_START)
+            and (_RANGE_END is None or _norm_date(r["trade_date"]) <= _RANGE_END)
+        ]
     if not records:
         return 0, 0
     try:
@@ -514,18 +534,52 @@ def backfill(bench_code, days):
 
 
 if __name__ == "__main__":
-    # 参数兼容两种写法：
+    # 参数兼容原有写法 + 区间模式：
     #   python3 backfill_benchmark.py [code] [days]   # 推荐：先代码后天数
     #   python3 backfill_benchmark.py [days] [code]   # 旧写法：先天数后代码
     #   python3 backfill_benchmark.py                 # 全部指数，默认 1000 天
-    args = sys.argv[1:]
+    #   python3 backfill_benchmark.py --start 2026-12-03 --end 2026-12-15 [--code ...]
+    #     （区间模式：按闭区间写入；与任务回补 runner 对接）
+    raw = sys.argv[1:]
     code = None
     days = 1000
-    for a in args:
+    start_s = end_s = None
+    positional = []
+    i = 0
+    while i < len(raw):
+        a = raw[i]
+        if a == "--start" and i + 1 < len(raw):
+            start_s = raw[i + 1]
+            i += 2
+            continue
+        if a == "--end" and i + 1 < len(raw):
+            end_s = raw[i + 1]
+            i += 2
+            continue
+        if a == "--code" and i + 1 < len(raw):
+            code = raw[i + 1]
+            i += 2
+            continue
+        positional.append(a)
+        i += 1
+    for a in positional:
         try:
             days = int(a)
         except ValueError:
             code = a  # 非整数即视为指数代码
+
+    if start_s or end_s:
+        today = datetime.date.today()
+        end = datetime.date.fromisoformat(end_s) if end_s else today
+        start = (datetime.date.fromisoformat(start_s) if start_s
+                 else end - datetime.timedelta(days=days))
+        if start > end:
+            raise SystemExit(f"--start {start} 晚于 --end {end}")
+        # 数据源按「最近 days 天」拉取后再由 write_records 裁剪到 [start, end]；
+        # days 取 today-start 的自然日跨度即可覆盖目标窗口（各源另自带缓冲天数）。
+        days = max((today - start).days + 1, 1)
+        _RANGE_START, _RANGE_END = start, end
+        print(f"按区间回补：{start} ~ {end}（拉取跨度 {days} 天）")
 
     if code:
         backfill(code, days)

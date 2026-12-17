@@ -58,6 +58,9 @@ CALIB_VERSION = "hk1.0"             # 独立于 CN 的 s2.1；换版本会换掉
 EQ_START = dt.date(2000, 1, 3)
 CAP_START = dt.date(2002, 1, 1)     # 总市值加权版起点（口径断点：BREAK 闸门）
 BACKFILL_START = EQ_START
+# 回补标记（backfill_task_runner 动态探测）：用户 2026-12-17 决定第④层行业配置不回补
+REPLAYABLE = False
+REPLAY_NOTE = "第④层行业配置 HK 不回补（用户 2026-12-17 决定；本机后台服务已停）"
 CHUNK_YEARS = 2                     # HK 113 行业，块比 CN(4年) 小，控 R3 峰值
 WARMUP_DAYS = 400
 ROLL_WINDOW = 2520

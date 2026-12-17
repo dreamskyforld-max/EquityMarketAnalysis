@@ -30,6 +30,10 @@ TABLE = "regime.sw_industry_valuation_snapshot"
 CONFLICT = ["snapshot_date", "sw_code"]
 SOURCE_L1 = "akshare:sw_index_first_info"
 SOURCE_L2 = "akshare:sw_index_second_info"
+# 回补标记（backfill_task_runner 动态探测）：源只提供当前横截面（无历史），
+# --date 只是给当前快照贴日期标签，历史回补等于造假 → 禁止逐日回补。
+REPLAYABLE = False
+REPLAY_NOTE = "申万行业估值源只提供当前横截面（无历史），--date 仅贴日期标签"
 
 
 def _recent_cn_trading_date() -> datetime.date:

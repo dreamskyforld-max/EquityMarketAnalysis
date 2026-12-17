@@ -29,6 +29,10 @@ from db import get_conn, bulk_upsert
 TABLE = "regime.analyst_forecast_snapshot"
 CONFLICT = ["snapshot_date", "stock_code", "source"]
 SOURCE = "akshare:stock_profit_forecast_em"
+# 回补标记（backfill_task_runner 动态探测）：源只有「当时值」没有历史，
+# --date 只是给当前快照贴日期标签（漏采即永久断档）→ 禁止逐日回补。
+REPLAYABLE = False
+REPLAY_NOTE = "一致预期源只有当时值无历史，--date 仅贴日期标签（漏采即永久断档）"
 RATING_COLS = {
     "rating_buy": "机构投资评级(近六个月)-买入",
     "rating_overweight": "机构投资评级(近六个月)-增持",

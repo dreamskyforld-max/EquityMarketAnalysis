@@ -65,6 +65,9 @@ INCREMENTAL_DAYS = 45
 REWIND_DAYS = 3                 # 保留迟到/修订自愈（同 backfill_sw_industry.py）
 WARMUP_DAYS = 400               # RS shift(20) / rolling(20) 预热
 BACKFILL_START = dt.date(1999, 12, 30)
+# 回补标记（backfill_task_runner 动态探测）：用户 2026-12-17 决定第④层行业配置不回补
+REPLAYABLE = False
+REPLAY_NOTE = "第④层行业配置不回补（用户 2026-12-17 决定；本机后台服务已停）"
 
 # 阶段 2 六维全部启用。⚠ 阶段 1 分母是 3、阶段 2 是 6 —— coverage 口径断点，
 # 已通过 CALIB_VERSION s1.1→s2.1 换掉全部 params_hash，两期读数不可直接比。

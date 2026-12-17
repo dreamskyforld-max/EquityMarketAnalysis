@@ -38,12 +38,13 @@ from log_utils import setup_logger
 log = setup_logger("compute_profile")
 
 
-def run(codes=None, ctx=None):
-    """计算当日全量画像。异常直接向上冒泡，让调用方（systemd / 调度器）记为失败。
+def run(codes=None, ctx=None, as_of=None):
+    """计算全量画像（默认当日 as_of；回补可显式指定 as_of）。异常直接向上冒泡，让调用方（systemd / 调度器）记为失败。
 
     codes / ctx 仅为兼容原调度器 run_module 的调用签名而保留，本任务全局全量、
-    忽略二者。附任务级埋点（collection_task_log）：monitor_collector 的 task_stall
-    依赖它判定「全量画像计算」是否停摆（monitor_task_config 已登记该任务）。
+    忽略二者。as_of 为 None 时取今天；传历史日期走版本化写入（engine mode=auto
+    对 as_of<today 自动切 version，保留历史版本链）。附任务级埋点（collection_task_log）：
+    monitor_collector 的 task_stall 依赖它判定「全量画像计算」是否停摆（monitor_task_config 已登记该任务）。
     仍被 market_scheduler 进程内调用时不写埋点 —— 调度器 execute_task 已自带
     同名埋点，重复写会产生两条记录（迁移过渡期用，迁到独立服务后自然只走本路径）。
     """
@@ -51,7 +52,7 @@ def run(codes=None, ctx=None):
     _t0 = time.monotonic()
     status = "ok"
     try:
-        return _compute()
+        return _compute(as_of)
     except BaseException:
         status = "error"
         raise
@@ -85,9 +86,9 @@ def _task_end(rid, status, elapsed_s):
         log.warning("任务埋点 record_task_end 失败（不影响计算）", exc_info=True)
 
 
-def _compute():
+def _compute(as_of=None):
     """画像计算主体（原 run 的全部逻辑；埋点包裹在 run 里）。"""
-    as_of = date.today()
+    as_of = as_of or date.today()
     n_tags = len(registry.all_tags())
     if n_tags == 0:
         raise RuntimeError(
@@ -158,5 +159,11 @@ def _compute():
 if __name__ == "__main__":
     # 独立运行入口：由 systemd 单元 compute-profile.service 调用
     # （compute-profile.timer 每日 17:30 触发；模板见 system/ 目录）。
+    # --as-of YYYY-MM-DD 供回补/手动指定基准日（缺省今天）。
     # 异常自然冒泡 → 非零退出码 → systemd 记为 failed。
-    run()
+    import argparse
+
+    _ap = argparse.ArgumentParser(description="全量画像每日计算")
+    _ap.add_argument("--as-of", default=None, help="计算基准日 YYYY-MM-DD（默认今天）")
+    _args = _ap.parse_args()
+    run(as_of=date.fromisoformat(_args.as_of) if _args.as_of else None)
